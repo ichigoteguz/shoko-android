@@ -1,5 +1,11 @@
 # Changes
 
+## 0.2.1 — AniDB progress and AVDump queue
+
+- Show the submission progress bar and status directly below **Add Files** in the AniDB tab.
+- Hide files recognized by Shoko from the AVDump list and counts.
+- Exclude recognized files from new AniDB drafts and retain selected files in existing drafts.
+
 ## 0.2.0 — Shoko Server 6 compatibility
 
 - Support Shoko Server 6.0.1 and later stable 6.x releases, with a download link for 5.3.3 users.

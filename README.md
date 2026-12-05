@@ -4,7 +4,7 @@ A native Android client for Shoko Server, starting with **unrecognized files →
 
 Developed with OpenAI Codex, in collaboration with ichigoteguz. The same credit is available in the app's **About Shoko Remote** dialog (the info button in the top bar).
 
-**Current release: [Shoko Remote 0.2.0](https://github.com/ichigoteguz/shoko-android/releases/tag/v0.2.0)** for Shoko Server 6.0.1 and later stable 6.x releases. After upgrading your server, install `Shoko-Remote-0.2.0.apk` over your existing copy to keep your saved connection, drafts, and templates. See the [release notes](docs/releases/v0.2.0.md), [verification notes](docs/VERIFICATION.md), and [feature roadmap](docs/FEATURES.md).
+**Current release: [Shoko Remote 0.2.1](https://github.com/ichigoteguz/shoko-android/releases/tag/v0.2.1)** for Shoko Server 6.0.1 and later stable 6.x releases. Install `Shoko-Remote-0.2.1.apk` over your existing copy to keep your saved connection, drafts, and templates. See the [release notes](docs/releases/v0.2.1.md), [verification notes](docs/VERIFICATION.md), and [feature roadmap](docs/FEATURES.md).
 
 If your server is still on **5.3.3**, keep using **[Shoko Remote 0.1.7](https://github.com/ichigoteguz/shoko-android/releases/tag/v0.1.7)**. Its signed APK and source archive remain available at that release link.
 
