@@ -58,7 +58,8 @@ data class Workspace(
     val pendingFileIds: Set<Int> get() = pendingGroups.flatMap { it.fileIds }.toSet()
     val anidbFiles: List<SelectedFile> get() {
         val ids = anidbSelection ?: legacySubset()
-        return selected.filter { it.id in ids && it.id !in pendingFileIds }
+        val pending = pendingFileIds
+        return selected.filter { it.id in ids && it.id !in pending && (!it.recognized || draft.animeId > 0) }
     }
     val subsetReady: Boolean get() = anidbFiles.isNotEmpty() && anidbFiles.all { it.recognized || it.status == "Dumped" }
     val poolRecognized: Boolean get() = selected.isNotEmpty() && selected.all { it.recognized }

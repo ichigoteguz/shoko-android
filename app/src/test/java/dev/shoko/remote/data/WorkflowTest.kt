@@ -19,6 +19,14 @@ class WorkflowTest {
         assertFalse(pool.copy(anidbSelection = listOf(999)).subsetReady)
     }
 
+    @Test fun recognizedFilesAreExcludedWhenStartingAnAniDbDraft() {
+        val recognized = first.copy(recognized = true)
+        val workspace = Workspace(selected = listOf(recognized, second), anidbSelection = listOf(first.id, second.id))
+        assertEquals(listOf(second), workspace.anidbFiles)
+        assertFalse(workspace.copy(anidbSelection = listOf(first.id)).subsetReady)
+        assertEquals(listOf(recognized, second), workspace.copy(draft = Draft(animeId = 10)).anidbFiles)
+    }
+
     @Test fun animeSuggestionReceivesOnlyTheAniDbSubset() {
         val pool = Workspace(selected = listOf(first, second), anidbSelection = listOf(second.id))
         val suggested = pool.prepareAnimeSearch { names ->

@@ -263,27 +263,29 @@ private fun FilesScreen(state: AppState, model: MainViewModel) {
 @Composable
 private fun DumpScreen(state: AppState, model: MainViewModel) {
     val selected = state.workspace.selected
+    val remaining = selected.filterNot { it.recognized }
     val subset = state.workspace.anidbFiles
+    val remainingSubsetCount = subset.count { !it.recognized }
     val pendingIds = state.workspace.pendingGroups.flatMap { it.fileIds }.toSet()
     val locked = state.workspace.draft.animeId > 0
     var confirmDump by remember { mutableStateOf(false) }
     var changeFiles by remember { mutableStateOf(false) }
     var retry by remember { mutableStateOf<SelectedFile?>(null) }
-    val canContinue = state.workspace.subsetReady
+    val canContinue = remainingSubsetCount > 0 && state.workspace.subsetReady
     LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { PageHeading("02 · Prepare files", "AVDump", "Dump the whole pool, then choose files for one anime at a time.") }
         if (selected.isEmpty()) item { EmptyCard(Icons.Default.CloudUpload, "Choose your files first", "Open Files and select files for your AVDump pool.") }
         else {
             item { SectionCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${selected.count { it.status == "Dumped" }} / ${selected.size} dumped", fontWeight = FontWeight.Bold)
+                    Text("${remaining.count { it.status == "Dumped" }} / ${remaining.size} dumped", fontWeight = FontWeight.Bold)
                     Text(if (state.live) "Live progress" else "Status refresh", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShokoButton(onClick = { confirmDump = true }, enabled = !state.busy && selected.any { !it.recognized && it.status in setOf("Not dumped", "Failed") }) { Text("Run AVDump") }
+                    ShokoButton(onClick = { confirmDump = true }, enabled = !state.busy && remaining.any { it.status in setOf("Not dumped", "Failed") }) { Text("Run AVDump") }
                     ShokoSecondaryButton(onClick = model::recheckDumpStatus, enabled = !state.busy) { Text("Refresh") }
                 }
-                Text("${subset.size} selected for AniDB", fontWeight = FontWeight.Medium)
+                Text("$remainingSubsetCount selected for AniDB", fontWeight = FontWeight.Medium)
                 Text(if (locked) "The files in your current AniDB draft are locked."
                     else "Use the checkboxes below to choose one anime. Other files can keep dumping or wait for recognition.", style = MaterialTheme.typography.bodySmall)
                 ShokoButton(onClick = { model.navigate("add") }, enabled = canContinue, modifier = Modifier.fillMaxWidth()) {
@@ -299,15 +301,15 @@ private fun DumpScreen(state: AppState, model: MainViewModel) {
                 Text("Submitted · waiting for recognition", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 TextButton(onClick = { model.recheckPendingGroup(group.id) }, enabled = !state.busy) { Text("Queue another recognition check") }
             } }
-            items(selected, key = { it.id }) { file -> SectionCard {
+            items(remaining, key = { it.id }) { file -> SectionCard {
                 val pending = file.id in pendingIds
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Checkbox(checked = subset.any { it.id == file.id }, onCheckedChange = { model.toggleAniDbFile(file.id) },
-                        enabled = !locked && !pending && !file.recognized,
+                        enabled = !locked && !pending,
                         modifier = Modifier.semantics { contentDescription = "Select ${file.name} for AniDB" })
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(file.name, fontWeight = FontWeight.Medium)
-                        Text(if (file.recognized) "Recognized by Shoko" else if (pending) "Submitted · waiting for recognition" else file.status,
+                        Text(if (pending) "Submitted · waiting for recognition" else file.status,
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         if (file.status == "Running" && file.progress != null) {
                             LinearProgressIndicator(progress = { (file.progress.toFloat() / 100f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())

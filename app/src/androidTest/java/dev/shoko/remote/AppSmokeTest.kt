@@ -48,6 +48,7 @@ class AppSmokeTest {
     private val fileListRequests = AtomicInteger(0)
     private val animeQueries = CopyOnWriteArrayList<String>()
     private val releaseName = "[SubsPlease] Sousou no Frieren - 01 (1080p) [DEADBEEF].mkv"
+    private val otherFileName = "Another release.mkv"
     private val ed2k = "0123456789ABCDEF0123456789ABCDEF"
     private lateinit var server: MockWebServer
     private var scenario: ActivityScenario<MainActivity>? = null
@@ -78,6 +79,7 @@ class AppSmokeTest {
                             else json("""{"Total":1,"List":[${fileJson()}]}""")
                         }
                         path == "/api/v3/File/42" && request.requestUrl?.queryParameter("include") == "ReleaseInfo" -> json(fileJson())
+                        path == "/api/v3/File/43" -> json("""{"ID":43}""")
                         path == "/api/v3/Series/AniDB/Search" -> {
                             animeQueries += request.requestUrl!!.queryParameter("query").orEmpty()
                             json("""{"Total":1,"List":[{"ID":99,"Title":"Sousou no Frieren"}]}""")
@@ -178,6 +180,31 @@ class AppSmokeTest {
         assertSelectedTab("Files")
         assertEquals(1, rescanRequests.get())
         assertEquals(0, signInRequests.get())
+    }
+
+    @Test fun refreshingDumpHidesRecognizedFilesWhileOtherFilesStayInThePool() {
+        dumped.set(true)
+        restoreWorkspace(Workspace(
+            selected = listOf(
+                SelectedFile(42, releaseName, 780552997, ed2k, status = "Dumped"),
+                SelectedFile(43, otherFileName, 100, "FEDCBA9876543210FEDCBA9876543210"),
+            ),
+            page = "dump",
+            anidbSelection = listOf(42, 43),
+        ))
+        awaitText("1 / 2 dumped")
+        compose.onNodeWithText("2 selected for AniDB").assertExists()
+        awaitText(releaseName)
+
+        recognized.set(true)
+        compose.onNodeWithText("Refresh").performClick()
+
+        awaitText("0 / 1 dumped")
+        awaitText(otherFileName)
+        compose.onNodeWithText("1 selected for AniDB").assertExists()
+        compose.onNodeWithText(releaseName).assertDoesNotExist()
+        assertSelectedTab("AVDump")
+        assertEquals(0, rescanRequests.get())
     }
 
     @Test fun returningToFilesRefreshesAutomaticallyAndRecognizedPoolStartsFresh() {
