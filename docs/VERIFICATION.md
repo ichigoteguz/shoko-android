@@ -7,7 +7,8 @@ This record distinguishes local fixture verification from real services. Initial
 - **79 JVM tests and 23 AniDB JavaScript fixture tests passed.** The Shoko fixtures cover version checks before sign-in, blank passwords, filename query encoding, ED2K hashes, admin errors, AniDB release recognition, and SignalR progress correlated by session ID.
 - Debug and signed release builds, Android instrumentation APK assembly, debug lint, and release vital lint passed. Debug lint reported 22 warnings and zero errors.
 - Verified the signed `dev.shoko.remote` APK, version `0.2.0`, code `9`, with APK Signature Scheme v2. Its signing certificate matches the published 0.1.7 APK. The release APK is non-debuggable.
-- Device instrumentation and live Shoko 6.0.1 smoke testing remain unverified. ADB found no connected test device, and no Shoko 6.0.1 test instance was available. Dump, rescan, and AniDB submission checks used fixtures.
+- **11 Android instrumentation tests passed** on the Samsung Galaxy S24 Ultra (SM-S928U, Android 17). Coverage includes the legacy download link, passwordless sign-in, saved-session recovery, a pending group that waits for an AniDB release after rescan, and the native AniDB form workflow.
+- A live Shoko 6.0.1 smoke test remains unverified. Dump, rescan, and AniDB submission checks used fixtures.
 
 ## Workflow update released as 0.1.7 — November 14, 2026
 
