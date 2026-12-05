@@ -2,10 +2,18 @@ package dev.shoko.remote.shoko
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
+
+private val ED2K_DIGEST = Regex("[a-fA-F0-9]{32}")
+private val ANIDB_FILE_URI = Regex("""https://anidb\.net/file/[1-9][0-9]*""")
+
+@Serializable
+internal data class ShokoVersionInfo(@SerialName("Server") val server: ShokoComponentVersion)
+
+@Serializable
+internal data class ShokoComponentVersion(@SerialName("Version") val version: String)
+
+@Serializable
+internal data class ShokoToken(@SerialName("Token") val token: String)
 
 @Serializable
 data class FilePage(
@@ -17,34 +25,46 @@ data class FilePage(
 data class ShokoFile(
     @SerialName("ID") val id: Int,
     @SerialName("Size") val size: Long = 0,
-    @SerialName("Hashes") val hashes: FileHashes = FileHashes(),
+    @SerialName("Hashes") val hashes: List<FileHashDigest> = emptyList(),
     @SerialName("Locations") val locations: List<FileLocation> = emptyList(),
     @SerialName("AVDump") val avDump: FileAVDump = FileAVDump(),
-    @SerialName("AniDB") val aniDB: JsonObject? = null,
-    @SerialName("SeriesIDs") val seriesIDs: JsonArray = JsonArray(emptyList()),
+    @SerialName("Release") val release: FileRelease? = null,
     @SerialName("IsIgnored") val isIgnored: Boolean = false,
 ) {
     val fileName: String
         get() = locations.firstOrNull()?.relativePath?.replace('\\', '/')?.substringAfterLast('/')
             ?.takeIf { it.isNotBlank() } ?: "File $id"
 
+    val ed2kHash: String
+        get() = hashes.firstOrNull { it.type.equals("ED2K", ignoreCase = true) && ED2K_DIGEST.matches(it.value) }
+            ?.value.orEmpty()
+
     val recognized: Boolean
-        get() = (aniDB?.get("ID")?.jsonPrimitive?.intOrNull ?: 0) > 0
+        get() {
+            val matchedRelease = release ?: return false
+            return matchedRelease.providerName.equals("AniDB", ignoreCase = true) &&
+                matchedRelease.uri?.matches(ANIDB_FILE_URI) == true
+        }
 
     val ed2kLink: String
         get() {
-            if (size <= 0 || !hashes.ed2k.matches(Regex("[a-fA-F0-9]{32}"))) return ""
+            val hash = ed2kHash
+            if (size <= 0 || hash.isEmpty()) return ""
             val safeName = fileName.replace("|", "%7C").replace("\r", "%0D").replace("\n", "%0A")
-            return "ed2k://|file|$safeName|$size|${hashes.ed2k}|/"
+            return "ed2k://|file|$safeName|$size|$hash|/"
         }
 }
 
 @Serializable
-data class FileHashes(
-    @SerialName("ED2K") val ed2k: String = "",
-    @SerialName("CRC32") val crc32: String? = null,
-    @SerialName("MD5") val md5: String? = null,
-    @SerialName("SHA1") val sha1: String? = null,
+data class FileHashDigest(
+    @SerialName("Type") val type: String,
+    @SerialName("Value") val value: String,
+)
+
+@Serializable
+data class FileRelease(
+    @SerialName("ProviderName") val providerName: String? = null,
+    @SerialName("ReleaseURI") val uri: String? = null,
 )
 
 @Serializable

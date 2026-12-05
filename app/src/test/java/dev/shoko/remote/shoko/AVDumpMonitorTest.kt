@@ -2,7 +2,8 @@ package dev.shoko.remote.shoko
 
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.Response
@@ -15,7 +16,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AVDumpMonitorTest {
-    @Test fun `SignalR authenticates both negotiate and WebSocket with apikey header`() = runBlocking {
+    @Test fun `SignalR authenticates and correlates progress with the Shoko 6 session`() = runBlocking {
         val server = MockWebServer()
         server.start()
         server.enqueue(MockResponse().setBody("""{"negotiateVersion":1,"connectionId":"connection","connectionToken":"token","availableTransports":[{"transport":"WebSockets","transferFormats":["Text","Binary"]}]}"""))
@@ -28,7 +29,15 @@ class AVDumpMonitorTest {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (text.contains("\"protocol\"")) {
                     webSocket.send("{}\u001e")
-                    webSocket.send("{\"type\":1,\"target\":\"AVDump:Event\",\"arguments\":[{\"Type\":\"Progress\",\"SessionID\":7,\"VideoIDs\":[42],\"Progress\":50}]}\u001e")
+                    val messages = listOf(
+                        """{"type":1,"target":"avdump:connected","arguments":[[{"Type":"Restore","SessionID":7,"VideoIDs":[42]}]]}""",
+                        """{"type":1,"target":"avdump:event","arguments":[{"Type":"Started","SessionID":8,"VideoIDs":[84]}]}""",
+                        """{"type":1,"target":"avdump:event","arguments":[{"Type":"Progress","SessionID":7,"Progress":50}]}""",
+                        """{"type":1,"target":"avdump:event","arguments":[{"Type":"Progress","SessionID":8,"Progress":10}]}""",
+                        """{"type":1,"target":"avdump:event","arguments":[{"Type":"Success","SessionID":7,"VideoIDs":[42]}]}""",
+                        """{"type":1,"target":"avdump:event","arguments":[{"Type":"Progress","SessionID":7,"Progress":90}]}""",
+                    )
+                    messages.forEach { webSocket.send("$it\u001e") }
                 }
             }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, reason) }
@@ -36,15 +45,17 @@ class AVDumpMonitorTest {
         val monitor = AVDumpMonitor(server.url("/").toString(), "private-key")
         try {
             withTimeout(10_000) {
-                val incoming = async(start = CoroutineStart.UNDISPATCHED) { monitor.events.first() }
+                val incoming = async(start = CoroutineStart.UNDISPATCHED) { monitor.events.take(6).toList() }
                 monitor.start()
-                val event = incoming.await()
-                assertEquals(listOf(42), event.videoIds)
-                assertEquals(50.0, event.progress!!, 0.0)
+                val events = incoming.await()
+                assertEquals(listOf(listOf(42), listOf(84), listOf(42), listOf(84), listOf(42), emptyList()), events.map { it.videoIds })
+                assertEquals(50.0, events[2].progress!!, 0.0)
+                assertEquals(10.0, events[3].progress!!, 0.0)
                 val negotiate = server.takeRequest()
                 val websocket = server.takeRequest()
                 assertTrue(negotiate.path!!.contains("/signalr/aggregate/negotiate"))
                 for (request in listOf(negotiate, websocket)) {
+                    assertEquals("avdump", request.requestUrl?.queryParameter("feeds"))
                     assertEquals("private-key", request.getHeader("apikey"))
                     assertNull(request.getHeader("Authorization"))
                     assertNull(request.requestUrl?.queryParameter("access_token"))
@@ -90,7 +101,7 @@ class AVDumpMonitorTest {
     }
 
     @Test fun `a hash without a successful dump timestamp does not imply dump success`() {
-        val file = ShokoFile(1, 100, FileHashes("0123456789ABCDEF0123456789ABCDEF"))
+        val file = ShokoFile(1, 100, listOf(FileHashDigest("ED2K", "0123456789ABCDEF0123456789ABCDEF")))
         assertTrue(file.ed2kLink.isNotBlank())
         assertNull(file.avDump.lastDumpedAt)
         assertFalse(file.recognized)

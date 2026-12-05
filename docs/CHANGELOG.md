@@ -1,5 +1,11 @@
 # Changes
 
+## 0.2.0 — Shoko Server 6 compatibility
+
+- Support Shoko Server 6.0.1 and later stable 6.x releases, with a download link for 5.3.3 users.
+- Update sign-in, file search, ED2K hashes, and recognition checks to the Shoko 6 API.
+- Restore live AVDump progress using Shoko 6's session events and explain admin requirements for dump and rescan commands.
+
 ## 0.1.7 — Released (November 14, 2026)
 
 - Publish the refresh, separate-subset and native AniDB submission workflow developed in 0.1.5, including the 0.1.6 date-format correction.

@@ -23,4 +23,4 @@ The first release is a complete vertical workflow. The remaining WebUI features 
 | Import-folder management and other file utilities | Later |
 | Server queue, logs, settings, and maintenance | Later |
 
-Before each later milestone, compare the installed stable WebUI's current routes/actions to this checklist and split features into independently testable workflows. Development-server APIs require a separate compatibility adapter; this release uses stable 5.3.3 contracts.
+Before each later milestone, compare the installed stable WebUI's current routes and actions to this checklist and split features into independently testable workflows. The current app uses the stable Shoko Server 6.0.1 API contract.

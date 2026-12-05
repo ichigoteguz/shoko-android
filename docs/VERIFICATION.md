@@ -2,6 +2,13 @@
 
 This record distinguishes local fixture verification from real services. Initial phone checks were executed on November 8, 2026; anime-search update checks were executed on November 10, 2026.
 
+## Shoko Server 6 compatibility in 0.2.0 (December 5, 2026)
+
+- **79 JVM tests and 23 AniDB JavaScript fixture tests passed.** The Shoko fixtures cover version checks before sign-in, blank passwords, filename query encoding, ED2K hashes, admin errors, AniDB release recognition, and SignalR progress correlated by session ID.
+- Debug and signed release builds, Android instrumentation APK assembly, debug lint, and release vital lint passed. Debug lint reported 22 warnings and zero errors.
+- Verified the signed `dev.shoko.remote` APK, version `0.2.0`, code `9`, with APK Signature Scheme v2. Its signing certificate matches the published 0.1.7 APK. The release APK is non-debuggable.
+- Device instrumentation and live Shoko 6.0.1 smoke testing remain unverified. ADB found no connected test device, and no Shoko 6.0.1 test instance was available. Dump, rescan, and AniDB submission checks used fixtures.
+
 ## Workflow update released as 0.1.7 — November 14, 2026
 
 - Debug app assembly, **70 JVM tests**, Android lint (zero errors; 22 warnings), and Android instrumentation APK assembly passed.

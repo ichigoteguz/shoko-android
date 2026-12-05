@@ -23,7 +23,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -39,6 +38,7 @@ class AVDumpMonitor(baseUrl: String, private val apiKey: String) {
     private val mutex = Mutex()
     private var connection: HubConnection? = null
     private var reconnectJob: Job? = null
+    private val sessionFiles = mutableMapOf<Int, List<Int>>()
     @Volatile private var stopped = true
     private val _events = MutableSharedFlow<AVDumpEvent>(extraBufferCapacity = 128,
         onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -73,6 +73,7 @@ class AVDumpMonitor(baseUrl: String, private val apiKey: String) {
     private suspend fun connect() {
         val hub = connection ?: createConnection().also { connection = it }
         try {
+            synchronized(sessionFiles) { sessionFiles.clear() }
             hub.start().awaitCompletion()
             _connected.value = true
         } catch (error: Exception) {
@@ -84,10 +85,9 @@ class AVDumpMonitor(baseUrl: String, private val apiKey: String) {
 
     private fun createConnection(): HubConnection {
         val url = base.newBuilder().addPathSegments("signalr/aggregate")
-            .addQueryParameter("feeds", "avdump,shoko").build()
+            .addQueryParameter("feeds", "avdump").build()
         return HubConnectionBuilder.create(url.toString())
             .withTransport(TransportEnum.WEBSOCKETS)
-            // Stable 5.3.3 authenticates the apikey header; it does not consume Bearer tokens.
             .withHeader("apikey", apiKey)
             .withHandshakeResponseTimeout(15_000)
             .setHttpClientBuilderCallback { builder ->
@@ -99,8 +99,8 @@ class AVDumpMonitor(baseUrl: String, private val apiKey: String) {
                 }
             }.build().also { hub ->
                 // Object payloads avoid exposing the SignalR library's private Gson dependency.
-                hub.on("AVDump:Event", { value: Any -> emitPayload(signalRJson(value).toString()) }, Any::class.java)
-                hub.on("AVDump:OnConnected", { value: Any -> emitPayload(signalRJson(value).toString()) }, Any::class.java)
+                hub.on("avdump:event", { value: Any -> emitPayload(signalRJson(value).toString()) }, Any::class.java)
+                hub.on("avdump:connected", { value: Any -> emitPayload(signalRJson(value).toString()) }, Any::class.java)
                 hub.onClosed {
                     _connected.value = false
                     if (!stopped && reconnectJob?.isActive != true) {
@@ -120,7 +120,18 @@ class AVDumpMonitor(baseUrl: String, private val apiKey: String) {
 
     private fun emitPayload(value: String) {
         // Unknown or malformed event payloads must not terminate the observation connection.
-        runCatching { decodeEvents(value) }.getOrDefault(emptyList()).forEach { _events.tryEmit(it) }
+        val events = runCatching { decodeEvents(value) }.getOrDefault(emptyList())
+        synchronized(sessionFiles) {
+            for (event in events) {
+                val sessionId = event.sessionId
+                val videoIds = event.videoIds.ifEmpty { sessionFiles[sessionId].orEmpty() }
+                if (sessionId != null) {
+                    if (event.isTerminal) sessionFiles.remove(sessionId)
+                    else if (event.videoIds.isNotEmpty()) sessionFiles[sessionId] = event.videoIds
+                }
+                _events.tryEmit(event.copy(videoIds = videoIds))
+            }
+        }
     }
 
     companion object {

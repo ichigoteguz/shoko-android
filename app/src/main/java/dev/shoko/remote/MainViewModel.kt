@@ -144,35 +144,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository?.takeIf { state.value.connected } ?: error("Connect to Shoko Server first.")
 
     fun login(url: String, username: String, password: String) = action {
+        dismissNotice()
         val base = ShokoRepository.normalizeServerUrl(url.trim()).toString().trimEnd('/')
         val token = ShokoRepository.login(base, username, password, "Shoko Remote Android")
-        withContext(Dispatchers.IO) { credentials.save(base, username, token) }
-        mutable.update { it.copy(serverUrl = base, username = username) }
-        if (state.value.workspace.serverUrl.isNotBlank() && state.value.workspace.serverUrl != base) {
-            batchEpoch++
-            edit { Workspace(serverUrl = base, history = it.history) }
-        } else edit { it.copy(serverUrl = base) }
-        if (connect(base, token)) history("Connected to Shoko Server.")
+        if (connect(base, token, signedInUsername = username)) history("Connected to Shoko Server.")
     }
-    private suspend fun connect(url: String, key: String): Boolean {
+    private suspend fun connect(url: String, key: String, signedInUsername: String? = null): Boolean {
         val normalizedUrl = ShokoRepository.normalizeServerUrl(url).toString().trimEnd('/')
-        if (state.value.workspace.serverUrl != normalizedUrl) {
-            batchEpoch++
-            dumpRevisions.clear()
-            pendingTemplate = null
-            restoreDefaultTemplate = false
-            restoreSavedPage = false
-            restoreSavedReview = false
-            edit { it.boundToServer(normalizedUrl) }
-        }
         disconnect(clearSaved = false)
         val epoch = connectionEpoch
         val nextRepository = ShokoRepository(normalizedUrl, key)
         repository = nextRepository
         try {
-            nextRepository.version()
+            if (signedInUsername == null) nextRepository.requireSupportedVersion()
             val files = nextRepository.unrecognized(state.value.query, 1, 100)
             if (epoch != connectionEpoch || repository !== nextRepository) return false
+            if (signedInUsername != null) {
+                withContext(Dispatchers.IO) { credentials.save(normalizedUrl, signedInUsername, key) }
+                if (epoch != connectionEpoch || repository !== nextRepository) return false
+                mutable.update { it.copy(serverUrl = normalizedUrl, username = signedInUsername) }
+            }
+            if (state.value.workspace.serverUrl != normalizedUrl) {
+                batchEpoch++
+                dumpRevisions.clear()
+                pendingTemplate = null
+                restoreDefaultTemplate = false
+                restoreSavedPage = false
+                restoreSavedReview = false
+                edit {
+                    if (signedInUsername != null && it.serverUrl.isBlank()) it.copy(serverUrl = normalizedUrl)
+                    else it.boundToServer(normalizedUrl)
+                }
+            }
             mutable.update { it.copy(connected = true, files = files.list, total = files.total, pageNumber = 1) }
             val nextMonitor = AVDumpMonitor(normalizedUrl, key)
             monitor = nextMonitor
@@ -274,7 +277,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         edit { workspace -> workspace.copy(animeSearchQuery = null, anidbSelection = workspace.anidbFiles.map { it.id }.filterNot { it == file.id },
             selected = if (workspace.selected.any { it.id == file.id }) workspace.selected.filterNot { it.id == file.id } else workspace.selected + selectedFile(file)) }
     }
-    private fun selectedFile(file: ShokoFile) = SelectedFile(file.id, file.fileName, file.size, file.hashes.ed2k, file.avDump.lastDumpedAt,
+    private fun selectedFile(file: ShokoFile) = SelectedFile(file.id, file.fileName, file.size, file.ed2kHash, file.avDump.lastDumpedAt,
         status = file.avDump.status ?: if (file.avDump.lastDumpedAt != null) "Dumped" else "Not dumped", progress = file.avDump.progress, recognized = file.recognized)
     fun selectVisible() { state.value.files.filterNot { file -> state.value.workspace.selected.any { it.id == file.id } }.forEach(::toggleFile) }
     fun newBatch() {

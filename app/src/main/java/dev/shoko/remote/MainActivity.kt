@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +35,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.shoko.remote.anidb.*
 import dev.shoko.remote.data.*
+import dev.shoko.remote.shoko.ShokoRepository
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
@@ -97,7 +99,7 @@ private fun ShokoApp(model: MainViewModel) {
     }
     if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text("Shoko connection") }, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(state.serverUrl.ifBlank { "No server saved" })
-        Text("Supports Shoko Server 5.3.3 · app ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
+        Text("Requires ${ShokoRepository.SUPPORTED_SERVER} · app ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
         Text("AVDump uses the AniDB username and AVDump key configured on your server.")
         Text("Drafts and templates are saved on this phone. AniDB sign-in stays separate.", style = MaterialTheme.typography.bodySmall)
     } }, confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } }, dismissButton = {
@@ -154,6 +156,7 @@ private fun Notice(message: String, onDismiss: () -> Unit) {
 
 @Composable
 private fun LoginScreen(state: AppState, model: MainViewModel, modifier: Modifier = Modifier) {
+    val uriHandler = LocalUriHandler.current
     var url by rememberSaveable { mutableStateOf(state.serverUrl) }
     var user by rememberSaveable { mutableStateOf(state.username) }
     var password by remember { mutableStateOf("") }
@@ -177,6 +180,9 @@ private fun LoginScreen(state: AppState, model: MainViewModel, modifier: Modifie
             }
         }
         Text("Keep your phone on the same network as your server, or connect through your VPN.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = { uriHandler.openUri("https://github.com/ichigoteguz/shoko-android/releases/tag/v0.1.7") }) {
+            Text("Get Shoko Remote for Server 5.3.3")
+        }
     }
 }
 

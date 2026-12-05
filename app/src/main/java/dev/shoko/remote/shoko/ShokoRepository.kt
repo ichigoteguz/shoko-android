@@ -4,8 +4,6 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -27,7 +25,7 @@ import okio.BufferedSink
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Stable Shoko 5.3.3 API. Commands are deliberately not retried or redirected. */
+/** Shoko Server 6 API. Commands are deliberately not retried or redirected. */
 class ShokoRepository(
     baseUrl: String,
     private val apiKey: String,
@@ -36,13 +34,22 @@ class ShokoRepository(
     val serverUrl: HttpUrl = normalizeServerUrl(baseUrl)
     private val client = originBoundClient(serverUrl, client)
 
-    suspend fun version(): JsonObject = decode(request("api/v3/Init/Version", authenticate = false))
+    suspend fun requireSupportedVersion() {
+        val version = decode<ShokoVersionInfo>(request("api/v3/Init/Version", authenticate = false)).server.version
+        val match = STABLE_SERVER_VERSION.matchEntire(version)
+        val major = match?.groupValues?.get(1)?.toIntOrNull()
+        val minor = match?.groupValues?.get(2)?.toIntOrNull()
+        val patch = match?.groupValues?.get(3)?.toIntOrNull()
+        if (major == 6 && minor != null && patch != null && (minor > 0 || patch > 0)) return
+        val legacy = if (major == 5) " For Shoko Server 5.3.3, use Shoko Remote 0.1.7." else ""
+        throw ShokoException(0, "Shoko Server $version is unsupported. This app requires $SUPPORTED_SERVER.$legacy")
+    }
 
     suspend fun unrecognized(query: String = "", page: Int = 1, pageSize: Int = 100): FilePage {
         require(page > 0 && pageSize in 1..1000)
         val path = if (query.isBlank()) "api/v3/File" else "api/v3/File/Search"
         val url = endpoint(path).newBuilder().apply {
-            if (query.isNotBlank()) addPathSegment(query)
+            if (query.isNotBlank()) addQueryParameter("query", query)
             addQueryParameter("include_only", "Unrecognized")
             addQueryParameter("page", page.toString())
             addQueryParameter("pageSize", pageSize.toString())
@@ -54,8 +61,7 @@ class ShokoRepository(
     suspend fun file(id: Int): ShokoFile {
         require(id > 0)
         return decode(execute(endpoint("api/v3/File/$id").newBuilder()
-            .addQueryParameter("include", "XRefs")
-            .addQueryParameter("includeDataFrom", "AniDB").build()))
+            .addQueryParameter("include", "ReleaseInfo").build()))
     }
 
     suspend fun animeSearch(query: String, page: Int = 1, pageSize: Int = 50): AnimePage {
@@ -72,16 +78,27 @@ class ShokoRepository(
         val ids = fileIds.distinct()
         require(ids.isNotEmpty() && ids.all { it > 0 }) { "Select at least one valid file." }
         val body = buildJsonObject { putJsonArray("FileIDs") { ids.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } } }
-        request("api/v3/AVDump/DumpFiles", body = body.toString())
+        adminCommand("Starting AVDump") { request("api/v3/AVDump/DumpFiles", body = body.toString()) }
     }
 
     suspend fun rescan(id: Int) {
         require(id > 0)
-        execute(endpoint("api/v3/File/$id/Rescan").newBuilder()
-            .addQueryParameter("priority", "true").build(), body = "")
+        adminCommand("Rescanning files") {
+            execute(endpoint("api/v3/File/$id/Rescan").newBuilder()
+                .addQueryParameter("priority", "true").build(), body = "")
+        }
     }
 
     suspend fun avDumpStatus(): AVDumpStatus = decode(request("api/v3/AVDump/Status"))
+
+    private suspend fun adminCommand(action: String, command: suspend () -> Unit) {
+        try {
+            command()
+        } catch (error: ShokoException) {
+            if (error.statusCode != 403) throw error
+            throw ShokoException(403, "$action requires a Shoko admin account.")
+        }
+    }
 
     private fun endpoint(path: String): HttpUrl = serverUrl.newBuilder().addPathSegments(path).build()
 
@@ -102,10 +119,12 @@ class ShokoRepository(
     private inline fun <reified T> decode(value: String): T = try {
         json.decodeFromString<T>(value)
     } catch (_: SerializationException) {
-        throw ShokoException(0, "Shoko returned an unexpected response. This app targets Server 5.3.3.")
+        throw ShokoException(0, "Shoko returned an unexpected response. This app requires $SUPPORTED_SERVER.")
     }
 
     companion object {
+        const val SUPPORTED_SERVER = "Shoko Server 6.0.1 or a later stable 6.x release"
+        private val STABLE_SERVER_VERSION = Regex("""(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?""")
         internal val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
@@ -128,13 +147,18 @@ class ShokoRepository(
             client: OkHttpClient? = null,
         ): String {
             require(user.isNotBlank() && device.isNotBlank()) { "Enter your Shoko username." }
-            val base = normalizeServerUrl(baseUrl)
-            val body = buildJsonObject { put("user", user); put("pass", password); put("device", device) }
-            val request = Request.Builder().url(base.newBuilder().addPathSegments("api/auth").build())
+            val server = ShokoRepository(baseUrl, "", client)
+            server.requireSupportedVersion()
+            val body = buildJsonObject {
+                put("User", user)
+                put("Password", password)
+                put("Device", device)
+            }
+            val request = Request.Builder().url(server.endpoint("api/v3/Auth/SignIn"))
                 .header("Accept", "application/json")
                 .post(oneShotJson(body.toString())).build()
-            val value = executeRequest(originBoundClient(base, client), request, true, password)
-            val key = runCatching { json.parseToJsonElement(value).jsonObject["apikey"]?.jsonPrimitive?.content }.getOrNull()
+            val value = executeRequest(server.client, request, true, password)
+            val key = runCatching { json.decodeFromString<ShokoToken>(value).token }.getOrNull()
             return key?.takeIf { it.isNotBlank() }
                 ?: throw ShokoException(0, "Shoko did not return an API key.")
         }

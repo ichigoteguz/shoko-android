@@ -4,7 +4,9 @@ A native Android client for Shoko Server, starting with **unrecognized files →
 
 Developed with OpenAI Codex, in collaboration with ichigoteguz. The same credit is available in the app's **About Shoko Remote** dialog (the info button in the top bar).
 
-**Latest release: [Shoko Remote 0.1.7](https://github.com/ichigoteguz/shoko-android/releases/tag/v0.1.7)**. This adds automatic refreshes and batch resets, separate AVDump/AniDB selections, native Next/Add Files, corrected release dates (`dd.mm.yyyy`), and a bottom navigation highlight that follows the displayed page. Download `Shoko-Remote-0.1.7.apk` and install it over your existing copy to keep the connection and drafts. See [release notes](docs/releases/v0.1.7.md) and [verification notes](docs/VERIFICATION.md). Full WebUI parity remains on the [roadmap](docs/FEATURES.md).
+**Current release: [Shoko Remote 0.2.0](https://github.com/ichigoteguz/shoko-android/releases/tag/v0.2.0)** for Shoko Server 6.0.1 and later stable 6.x releases. After upgrading your server, install `Shoko-Remote-0.2.0.apk` over your existing copy to keep your saved connection, drafts, and templates. See the [release notes](docs/releases/v0.2.0.md), [verification notes](docs/VERIFICATION.md), and [feature roadmap](docs/FEATURES.md).
+
+If your server is still on **5.3.3**, keep using **[Shoko Remote 0.1.7](https://github.com/ichigoteguz/shoko-android/releases/tag/v0.1.7)**. Its signed APK and source archive remain available at that release link.
 
 The app uses the WebUI's **Shoko Gray** theme: its blue accent, gray panels, dark inputs, Sora typography, and 8dp corners. It keeps that appearance in both Android system modes. Server-provided custom CSS overrides are not imported into the native theme.
 
@@ -13,7 +15,7 @@ The everyday editor puts group, template, CRC/hash status, quality, source, and 
 ## Requirements
 
 - Android 8 or newer, with an updated Android System WebView.
-- A reachable Shoko Server 5.3.3 and Shoko user account. Passwordless local accounts are supported.
+- A reachable Shoko Server 6.0.1 or later stable 6.x release and a Shoko account. Starting AVDump and rescanning files require a Shoko admin account. Passwordless local accounts are supported.
 - Your phone on the server's home network or VPN.
 - AniDB username and AVDump key already configured **on Shoko Server**.
 - An AniDB account for the separate website sign-in.
