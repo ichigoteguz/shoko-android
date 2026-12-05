@@ -355,6 +355,10 @@ private fun MassAddScreen(state: AppState, model: MainViewModel) {
     val canUse = !state.editorBusy && !loading && !actionBusy && liveSnapshot.status in setOf("form", "review") && DraftSync.belongsToAnime(liveSnapshot, draft.animeId)
     val needsDump = state.workspace.anidbFiles.isEmpty() || state.workspace.anidbFiles.any { it.status != "Dumped" && !it.recognized }
     val submitted = liveSnapshot.status == "success" || draft.submission.startsWith("AniDB confirmed:")
+    val aniDbBusy = loading || actionBusy || state.editorBusy
+    val showReviewProgress = !submitted && snapshot?.status == "review" && (actionBusy || state.editorBusy)
+    val submitting = draft.submission == "Submitting to AniDB"
+    val showSubmissionStatus = draft.submission != "Not submitted" && !(showReviewProgress && submitting)
     val canSubmit = canUse && !state.busy && liveSnapshot.status == "review" &&
         (draft.submission == "Not submitted" || draft.submission.startsWith("AniDB error:"))
     LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -392,10 +396,10 @@ private fun MassAddScreen(state: AppState, model: MainViewModel) {
             item { SectionCard {
                 Text(draft.animeTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("AniDB #${draft.animeId} · ${state.workspace.anidbFiles.size} files · draft saved on this phone", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (loading || actionBusy || state.editorBusy) {
+                if (aniDbBusy && !showReviewProgress) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(if (loading) "Loading AniDB…" else "Waiting for AniDB…", style = MaterialTheme.typography.bodySmall)
-                } else if (!canUse && !submitted) Text("Your saved edits stay here. Open AniDB if sign-in or a browser check is needed.", style = MaterialTheme.typography.bodySmall)
+                } else if (!aniDbBusy && !canUse && !submitted) Text("Your saved edits stay here. Open AniDB if sign-in or a browser check is needed.", style = MaterialTheme.typography.bodySmall)
                 ShokoSecondaryButton(onClick = model::openAniDb, enabled = !state.editorBusy && !actionBusy && !loading) { Icon(Icons.Default.Language, null); Spacer(Modifier.width(8.dp)); Text("Open official page") }
                 if (!submitted) {
                     TextButton(onClick = model::changeAnime, enabled = !state.editorBusy && !actionBusy && !loading) { Text("Choose another anime") }
@@ -403,7 +407,7 @@ private fun MassAddScreen(state: AppState, model: MainViewModel) {
                 }
             } }
             error?.let { item { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
-            if (submitted || liveSnapshot.status == "error" || draft.submission != "Not submitted") item { SectionCard {
+            if (submitted || liveSnapshot.status == "error" || showSubmissionStatus) item { SectionCard {
                 Text(if (submitted) "Files added to AniDB" else "AniDB submission", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(if (liveSnapshot.status in setOf("success", "error")) liveSnapshot.message else draft.submission)
             } }
@@ -469,6 +473,10 @@ private fun MassAddScreen(state: AppState, model: MainViewModel) {
                         else "Next uses AniDB’s episode and version detection, then opens the per-file editor here.", style = MaterialTheme.typography.bodySmall)
                     if (snapshot.status == "review") {
                         ShokoButton(onClick = model::addFiles, enabled = canSubmit, modifier = Modifier.fillMaxWidth()) { Text("Add Files") }
+                        if (showReviewProgress) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Text(if (submitting) "Submitting to AniDB…" else "Waiting for AniDB…", style = MaterialTheme.typography.bodySmall)
+                        }
                         TextButton(onClick = model::reviewOnAniDb, enabled = canUse) { Text("Review on AniDB") }
                     } else ShokoButton(onClick = model::continueOnAniDb, enabled = canUse, modifier = Modifier.fillMaxWidth()) {
                         Text("Next"); Spacer(Modifier.width(8.dp)); Icon(Icons.AutoMirrored.Filled.ArrowForward, null)

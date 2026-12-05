@@ -25,6 +25,10 @@
 </form>
 <script>
 window.fixtureCounts = { submits: 0, next: 0, final: 0 };
+window.finishFixtureSubmission = function() {
+  document.getElementById('addfilem_form').remove();
+  const result = document.createElement('div'); result.className = 'g_msg'; result.textContent = '1 file successfully added.'; document.body.appendChild(result);
+};
 document.getElementById('addfilem_form').addEventListener('submit', function(e) { e.preventDefault(); window.fixtureCounts.submits++; });
 document.getElementById('addfilem_next').addEventListener('click', function() {
   window.fixtureCounts.next++;
@@ -38,10 +42,7 @@ document.getElementById('addfilem_next').addEventListener('click', function() {
     const final = document.createElement('button'); final.id = 'addfilem_add_files'; final.type = 'submit'; final.textContent = 'Add Files';
     final.addEventListener('click', function() {
       window.fixtureCounts.final++;
-      setTimeout(function() {
-        document.getElementById('addfilem_form').remove();
-        const result = document.createElement('div'); result.className = 'g_msg'; result.textContent = '1 file successfully added.'; document.body.appendChild(result);
-      }, 50);
+      if (!window.holdFixtureSubmission) setTimeout(window.finishFixtureSubmission, 50);
     });
     document.getElementById('addfilem_form').appendChild(final);
   }, 50);

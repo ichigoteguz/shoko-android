@@ -1,10 +1,13 @@
 package dev.shoko.remote
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.shoko.remote.anidb.serveAniDbFixture
 import dev.shoko.remote.data.CredentialStore
 import dev.shoko.remote.data.PendingGroup
 import dev.shoko.remote.data.SelectedFile
@@ -27,6 +30,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -161,22 +165,13 @@ class AppSmokeTest {
     }
 
     @Test fun restoredPendingGroupWaitsForAniDbReleaseAfterRescan() {
-        scenario!!.close()
         otherRelease.set(true)
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val base = server.url("/").toString().trimEnd('/')
-        runBlocking(Dispatchers.IO) {
-            CredentialStore(context).save(base, "Default", "instrumentation-only")
-            val workspace = Workspace(
-                serverUrl = base,
-                selected = listOf(SelectedFile(42, releaseName, 780552997, ed2k, status = "Dumped")),
-                page = "dump",
-                anidbSelection = emptyList(),
-                pendingGroups = listOf(PendingGroup("pending-test", 99, "Sousou no Frieren", listOf(42))),
-            )
-            (context.applicationContext as ShokoApplication).database.workspace().save(WorkspaceEntity(payload = Json.encodeToString(workspace)))
-        }
-        scenario = ActivityScenario.launch(MainActivity::class.java)
+        restoreWorkspace(Workspace(
+            selected = listOf(SelectedFile(42, releaseName, 780552997, ed2k, status = "Dumped")),
+            page = "dump",
+            anidbSelection = emptyList(),
+            pendingGroups = listOf(PendingGroup("pending-test", 99, "Sousou no Frieren", listOf(42))),
+        ))
         awaitText("0 / 1 recognized by Shoko")
         compose.onNodeWithText("Queue another recognition check").performScrollTo().performClick()
         awaitText("All clear here")
@@ -246,9 +241,66 @@ class AppSmokeTest {
         assertSelectedTab("Files")
     }
 
+    @Test fun addFilesShowsProgressDirectlyBelowTheButton() {
+        dumped.set(true)
+        restoreWorkspace(Workspace(
+            selected = listOf(SelectedFile(42, releaseName, 780552997, ed2k, status = "Dumped")),
+            page = "add",
+            anidbSelection = listOf(42),
+        ))
+        awaitText("Choose the anime")
+        lateinit var model: MainViewModel
+        scenario!!.onActivity { activity ->
+            model = ViewModelProvider(activity)[MainViewModel::class.java]
+            model.aniDb.serveAniDbFixture()
+            model.chooseAnime(1, "Fixture anime")
+        }
+        compose.waitUntil(20_000) { model.aniDb.snapshot.value.status == "form" }
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("Next"))
+        compose.onNodeWithText("Next").assertIsEnabled().performClick()
+        compose.waitUntil(20_000) { model.state.value.workspace.draft.review.isNotEmpty() }
+        list.performScrollToNode(hasText("I submitted · check Shoko"))
+
+        scenario!!.onActivity {
+            model.aniDb.webView.evaluateJavascript("window.holdFixtureSubmission = true", null)
+        }
+        val addFiles = compose.onNodeWithText("Add Files")
+        val progress = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        progress.assertDoesNotExist()
+        addFiles.assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(20_000) { model.aniDb.actionBusy.value && !model.state.value.editorBusy }
+        val status = compose.onNodeWithText("Submitting to AniDB…")
+        addFiles.assertIsNotEnabled()
+        progress.assertIsDisplayed()
+        status.assertIsDisplayed()
+        assertTrue(progress.fetchSemanticsNode().boundsInRoot.top >= addFiles.fetchSemanticsNode().boundsInRoot.bottom)
+        assertTrue(status.fetchSemanticsNode().boundsInRoot.top >= progress.fetchSemanticsNode().boundsInRoot.bottom)
+        assertTrue(compose.onNodeWithText("Review on AniDB").fetchSemanticsNode().boundsInRoot.top >= status.fetchSemanticsNode().boundsInRoot.bottom)
+
+        scenario!!.onActivity {
+            model.aniDb.webView.evaluateJavascript("window.finishFixtureSubmission()", null)
+        }
+        awaitText("Files added to AniDB")
+        compose.onNodeWithText("1 file successfully added.").assertIsDisplayed()
+        progress.assertDoesNotExist()
+    }
+
     private fun assertSelectedTab(title: String) {
         compose.onAllNodes(isSelectable() and isSelected()).assertCountEquals(1)
         compose.onNode(isSelectable() and hasText(title)).assertIsSelected()
+    }
+
+    private fun restoreWorkspace(workspace: Workspace) {
+        scenario!!.close()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val base = server.url("/").toString().trimEnd('/')
+        runBlocking(Dispatchers.IO) {
+            CredentialStore(context).save(base, "Default", "instrumentation-only")
+            val payload = Json.encodeToString(workspace.copy(serverUrl = base))
+            (context.applicationContext as ShokoApplication).database.workspace().save(WorkspaceEntity(payload = payload))
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
     private fun login() {

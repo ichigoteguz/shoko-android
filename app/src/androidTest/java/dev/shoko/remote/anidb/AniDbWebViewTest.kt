@@ -24,7 +24,6 @@ class AniDbWebViewTest {
     @Test
     fun nativeTransferAndExplicitActionsUseOfficialHandlersOnce() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val html = instrumentation.context.assets.open("anidb-fixture.html").bufferedReader().use { it.readText() }
         lateinit var controller: AniDbWebController
         val scenario = ActivityScenario.launch(ComponentActivity::class.java)
         scenario.onActivity { activity ->
@@ -32,24 +31,8 @@ class AniDbWebViewTest {
             controller.setForeground(true)
             controller.attachToHost(activity)
             activity.setContentView(controller.webView)
-            val fixtureUrl = "https://anidb.net/anime/1/release/add"
-            val productionClient = controller.webView.webViewClient
-            controller.webView.webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-                    if (request.url.toString() == fixtureUrl) {
-                        WebResourceResponse("text/html", "UTF-8", html.byteInputStream())
-                    } else {
-                        // No test URL, redirect, subresource, or submitted form may use a real network.
-                        WebResourceResponse("text/plain", "UTF-8", 403, "Fixture only", emptyMap(), "".byteInputStream())
-                    }
-
-                override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) =
-                    productionClient.onPageStarted(view, url, favicon)
-
-                override fun onPageFinished(view: WebView, url: String?) =
-                    productionClient.onPageFinished(view, url)
-            }
-            controller.webView.loadUrl(fixtureUrl)
+            controller.serveAniDbFixture()
+            controller.webView.loadUrl(ANIDB_FIXTURE_URL)
         }
         try {
             val first = runBlocking { withTimeoutOrNull(20_000) { controller.snapshot.first { it.status == "form" } } }
@@ -133,5 +116,28 @@ class AniDbWebViewTest {
             }
             scenario.close()
         }
+    }
+}
+
+private const val ANIDB_FIXTURE_URL = "https://anidb.net/anime/1/release/add"
+
+internal fun AniDbWebController.serveAniDbFixture() {
+    val html = InstrumentationRegistry.getInstrumentation().context.assets
+        .open("anidb-fixture.html").bufferedReader().use { it.readText() }
+    val productionClient = webView.webViewClient
+    webView.webViewClient = object : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
+            if (request.url.toString() == ANIDB_FIXTURE_URL && request.method == "GET") {
+                WebResourceResponse("text/html", "UTF-8", html.byteInputStream())
+            } else {
+                // Keep redirects, subresources, and submitted forms off the network.
+                WebResourceResponse("text/plain", "UTF-8", 403, "Fixture only", emptyMap(), "".byteInputStream())
+            }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) =
+            productionClient.onPageStarted(view, url, favicon)
+
+        override fun onPageFinished(view: WebView, url: String?) =
+            productionClient.onPageFinished(view, url)
     }
 }
